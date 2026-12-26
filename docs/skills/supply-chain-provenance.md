@@ -776,6 +776,12 @@ replace `url` and `fallback_urls` with a `generate` block; the digest, `sources`
 and spec do not change. The cost: the daily bump does not follow a `generate`
 entry, so a new version needs its commit pinned by hand.
 
+When two recipes share an archive, check their source locks for matching
+filenames and SHA-512 digests. Each lock needs its own `fallback_urls` entry.
+For `pipewire-libs-extra` (#1610), the `pipewire` lock already pointed to a
+Fedora lookaside copy. Download and hash that copy before reusing its URL in
+the second lock.
+
 A `SHA-512 mismatch` with the same "got" on every run is not proof that
 upstream re-rolled a tarball. Before re-pinning, verify the locked bytes
 against the project's own signature or checksum and what other distributions
@@ -817,6 +823,11 @@ and closes it after a complete run without problems (utah-packages#1604). A
 mismatch can be a tampered upstream, so do not close that issue by hand and do
 not re-pin before comparing the unpacked files with the tag. A failed signature
 or SHA-256 manifest check still rejects the package without another try.
+In a named-package build run, failing to fetch the main source from any address
+(including an unreachable host or a SHA-512 mismatch) also writes `infra-failure`
+into the report directory so the bump gate does not hold the version (#1661);
+failed signatures, upstream checksum manifests, and bundled extra sources stay
+normal failures and do not write that marker.
 
 ## The scheduled verification run is never cancelled
 
