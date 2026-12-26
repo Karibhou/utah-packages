@@ -501,8 +501,9 @@ When a primary host dies:
   backup, look for a verified fallback before retrying. In October 2026,
   brief timeouts and 503s caused eight scheduled source-check failures for
   locks without backups (#805). For a backup-only repair, keep the primary
-  URL, version, filename and digest unchanged. A SHA-512 mismatch stops
-  verification before it tries another URL.
+  URL, version, filename and digest unchanged. A SHA-512 mismatch is
+  recorded and the next URL is tried; see "A mismatch uses a backup and
+  raises an issue" below.
 - Leave the recipe's `Source:` line alone: the spec is Fedora's, and the build
   stages sources from the lock, not from the spec URL.
 
@@ -753,14 +754,24 @@ rejected `tex-gyre-fonts` and stopped the daily bump (#1280).
 GitLab builds `/-/archive/` files on request, so a GitLab host can change the
 bytes of many locks at once without any tag moving. On 2026-12-22
 gitlab.freedesktop.org began to send gzip data under `.tar.bz2` names and
-re-packed `.tar.gz` files. The set of affected packages changed within the
+re-packed `.tar.gz` files, and on 2026-12-24 it served `libfprint` v1.94.100
+with a `<name>-<commit>-<commit>/` top-level directory instead of
+`libfprint-v1.94.100/` (#1621). The set of affected packages changed within the
 hour, and plymouth and libinput went back to the locked bytes. Do not re-pin
-during such an episode: the new digest breaks when the host settles. Compare
-the extracted trees with the tag to rule out a changed source, then give the
-lock a mirror that serves the locked bytes. When Fedora's lookaside never had
-the file, try `https://distfiles.gentoo.org/distfiles/<xx>/<file>`, where
-`<xx>` is the first two hex digits of the BLAKE2b-512 of the file name (the
-daily bump recomputes it).
+during such an episode: the new digest breaks when the host settles, and a
+renamed top-level directory also breaks `%autosetup -n`. Compare the contents
+inside the unpacked top-level directory (not the extraction parent directory)
+with the tag to rule out a changed source, then give the lock a mirror that
+serves the locked bytes. When Fedora's lookaside never had the file, try
+`https://distfiles.gentoo.org/distfiles/<xx>/<file>`, where `<xx>` is the first
+two hex digits of the BLAKE2b-512 of the file name (the daily bump recomputes
+it).
+
+When two recipes share an archive, check their source locks for matching
+filenames and SHA-512 digests. Each lock needs its own `fallback_urls` entry.
+For `pipewire-libs-extra` (#1610), the `pipewire` lock already pointed to a
+Fedora lookaside copy. Download and hash that copy before reusing its URL in
+the second lock.
 
 A `SHA-512 mismatch` with the same "got" on every run is not proof that
 upstream re-rolled a tarball. Before re-pinning, verify the locked bytes
@@ -803,6 +814,11 @@ and closes it after a complete run without problems (utah-packages#1604). A
 mismatch can be a tampered upstream, so do not close that issue by hand and do
 not re-pin before comparing the unpacked files with the tag. A failed signature
 or SHA-256 manifest check still rejects the package without another try.
+In a named-package build run, failing to fetch the main source from any address
+(including an unreachable host or a SHA-512 mismatch) also writes `infra-failure`
+into the report directory so the bump gate does not hold the version (#1661);
+failed signatures, upstream checksum manifests, and bundled extra sources stay
+normal failures and do not write that marker.
 
 ## The scheduled verification run is never cancelled
 
